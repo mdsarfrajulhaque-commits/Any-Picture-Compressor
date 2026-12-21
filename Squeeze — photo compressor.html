@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Squeeze — photo compressor</title>
+<meta name="claude:search" content="A minimalist photo compressor. Add a photo, drag a slider to pick the output size, compare before and after, and save the smaller image. Animated, with a light and dark mode switch.">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;600&display=swap" rel="stylesheet">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#f1e6d6;--card:#fbf4e9;--ink:#1d1a16;--mut:#6b6155;--line:#cdbfa9;--acc:#6b563b;--on:#fbf4e9;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#12100e;--card:#1a1714;--ink:#f3e4cc;--mut:#a89c8a;--line:#3a352e;--acc:#ead7b9;--on:#12100e;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#12100e;--card:#1a1714;--ink:#f3e4cc;--mut:#a89c8a;--line:#3a352e;--acc:#ead7b9;--on:#12100e;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/1.5 'JetBrains Mono',ui-monospace,monospace;transition:background .4s,color .4s}
+main{max-width:640px;margin:auto;padding:20px}
+header{display:flex;justify-content:space-between;align-items:center}
+h1{font-size:1.3rem;font-weight:600;margin:0}
+h2{font-weight:300;font-size:clamp(1.8rem,7vw,2.8rem);line-height:1.15;margin:40px 0 24px}
+.sw{display:flex;gap:8px;align-items:center;font-size:.85rem;color:var(--mut);cursor:pointer}
+.sw input{appearance:none;width:52px;height:28px;margin:0;border-radius:20px;background:var(--line);position:relative;cursor:pointer;transition:.3s}
+.sw input::after{content:"";position:absolute;width:22px;height:22px;top:3px;left:3px;border-radius:50%;background:var(--card);transition:.35s cubic-bezier(.5,1.6,.4,1)}
+.sw input:checked{background:var(--acc)}.sw input:checked::after{left:27px}
+#drop{display:block;border:2px dashed var(--line);border-radius:24px;padding:52px 20px;text-align:center;cursor:pointer;background:var(--card);transition:.25s}
+#drop:hover,#drop.over,#drop:focus-within{border-color:var(--acc);transform:scale(1.015)}
+#drop b{display:block;font-weight:600}#drop span{color:var(--mut);font-size:.85rem}
+.ic{width:56px;height:56px;margin:0 auto 14px;border-radius:14px;border:3px solid var(--acc);animation:sq 2.4s ease-in-out infinite}
+@keyframes sq{50%{transform:scale(1.15,.62)}}
+#work{animation:in .5s ease}
+@keyframes in{from{opacity:0;transform:scale(.96)}}
+[hidden]{display:none!important}
+.view{position:relative;border-radius:18px;overflow:hidden;background:var(--line)}
+.view img{display:block;width:100%;height:340px;object-fit:contain}
+#before{position:absolute;inset:0;clip-path:inset(0 50% 0 0)}
+#bar{position:absolute;top:0;bottom:0;left:50%;width:2px;background:var(--acc)}
+input[type=range]{width:100%;accent-color:var(--acc);height:32px}
+label.l{display:flex;justify-content:space-between;margin-top:18px;gap:8px}
+.meter{height:10px;background:var(--line);border-radius:8px;overflow:hidden;margin:12px 0 6px}
+.meter i{display:block;height:100%;width:100%;background:var(--acc);transition:width .6s cubic-bezier(.3,1.3,.5,1)}
+p{margin:4px 0;color:var(--mut);font-size:.85rem}
+.row{display:flex;gap:10px;margin-top:18px}
+button{font:600 1rem 'JetBrains Mono',ui-monospace,monospace;border:1px solid var(--acc);border-radius:12px;padding:13px 18px;background:var(--acc);color:var(--on);cursor:pointer;flex:1;transition:transform .15s}
+button.alt{background:none;color:var(--ink);border-color:var(--line);flex:0 0 auto}
+button:active{transform:scale(.96)}button:disabled{opacity:.5}
+#bg{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
+header,#start h2,#drop,#work{background:var(--card);border:2px solid var(--line);border-radius:4px}
+header{padding:12px 16px}#start h2{padding:22px;margin:16px 0}#work{padding:16px;margin-top:16px}
+#drop{border-style:dashed}.view,button,button.alt{border-radius:4px}
+#start h2,#drop{animation:float 6s ease-in-out infinite}#drop{animation-delay:-3s}
+@keyframes float{50%{translate:0 -7px}}
+#save{animation:glow 2.5s ease-in-out infinite}
+@keyframes glow{50%{box-shadow:0 0 18px var(--acc)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="bg" aria-hidden="true"></canvas>
+<main>
+<header><h1>Squeeze</h1><label class="sw">Light<input type="checkbox" id="theme" aria-label="Dark mode">Dark</label></header>
+<section id="start">
+<h2>Big photo in, small file out.</h2>
+<label id="drop"><div class="ic"></div><b>Choose a photo or drop it here</b><span>JPG, PNG or WebP. Your photo stays on your device.</span><input type="file" id="file" accept="image/*" style="position:absolute;opacity:0;width:1px"></label>
+</section>
+<p id="msg" role="status"></p>
+<section id="work" hidden>
+<div class="view"><img id="after" alt="Compressed photo"><img id="before" alt="Original photo"><div id="bar"></div></div>
+<input type="range" id="cmp" value="50" aria-label="Compare original (left) and compressed (right)">
+<p>Slide to compare: original on the left, compressed on the right.</p>
+<label class="l" for="size"><span>Output size</span><strong id="want"></strong></label>
+<input type="range" id="size" min="0" max="1000" value="650">
+<div class="meter"><i id="fill"></i></div>
+<p id="info"></p>
+<div class="row"><button id="save">Save photo</button><button id="new" class="alt">New photo</button></div>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id),root=document.documentElement;
+let img,orig,out,name,lo,timer,job=0;
+const fmt=b=>b<1048576?Math.round(b/1024)+' KB':(b/1048576).toFixed(2)+' MB';
+let saved;try{saved=localStorage.getItem('t')}catch(e){}
+if(saved)root.dataset.theme=saved;
+$('theme').checked=(saved||root.dataset.theme)==='dark'||(!saved&&!root.dataset.theme&&matchMedia('(prefers-color-scheme:dark)').matches);
+$('theme').onchange=e=>{const t=e.target.checked?'dark':'light';root.dataset.theme=t;try{localStorage.setItem('t',t)}catch(x){}};
+let dl=null;window.claude?.use('downloads').then(d=>dl=d).catch(()=>{});
+const target=()=>Math.round(lo*Math.pow(orig/lo,$('size').value/1000));
+function load(f){
+ if(!f||!f.type.startsWith('image/')){$('msg').textContent='That file is not an image. Choose a JPG, PNG or WebP.';return}
+ const r=new FileReader();
+ r.onload=()=>{const i=new Image();
+  i.onload=()=>{img=i;orig=f.size;lo=Math.min(Math.max(10240,orig*.02),orig);name=f.name.replace(/\.\w+$/,'');
+   $('before').src=r.result;$('start').hidden=true;$('work').hidden=false;$('msg').textContent='';run()};
+  i.onerror=()=>$('msg').textContent='This photo could not be opened. Try saving it as JPG first.';
+  i.src=r.result};
+ r.readAsDataURL(f);
+}
+const blob=(c,q)=>new Promise(r=>c.toBlob(r,'image/jpeg',q));
+async function run(){
+ const id=++job,t=target();out=null;$('save').disabled=true;
+ $('want').textContent='about '+fmt(t);$('info').textContent='Compressing…';
+ let s=Math.min(1,4096/Math.max(img.width,img.height)),best,c=document.createElement('canvas');
+ for(let n=0;n<8&&!best;n++){
+  c.width=Math.max(1,Math.round(img.width*s));c.height=Math.max(1,Math.round(img.height*s));
+  const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);
+  let a=.3,b=.97,small;
+  for(let k=0;k<7;k++){const q=(a+b)/2,d=await blob(c,q);if(id!==job)return;if(d.size<=t){best=d;a=q}else{b=q;small=d}}
+  if(!best){if(n===7)best=small;else s*=.75}
+ }
+ out=best;URL.revokeObjectURL($('after').src);$('after').src=URL.createObjectURL(out);$('save').disabled=false;
+ const p=out.size/orig*100;$('fill').style.width=Math.min(100,p)+'%';
+ $('info').textContent=fmt(orig)+' → '+fmt(out.size)+(p<100?', '+Math.round(100-p)+'% smaller':', not smaller than the original')+'. '+c.width+' × '+c.height+' px, JPG.';
+}
+$('size').oninput=()=>{job++;$('save').disabled=true;$('want').textContent='about '+fmt(target());clearTimeout(timer);timer=setTimeout(run,250)};
+$('cmp').oninput=e=>{const v=e.target.value;$('before').style.clipPath=`inset(0 ${100-v}% 0 0)`;$('bar').style.left=v+'%'};
+$('file').onchange=e=>{load(e.target.files[0]);e.target.value=''};
+const d=$('drop');
+addEventListener('dragover',e=>{e.preventDefault();d.classList.add('over')});
+addEventListener('dragleave',()=>d.classList.remove('over'));
+addEventListener('drop',e=>{e.preventDefault();d.classList.remove('over');load(e.dataTransfer.files[0])});
+$('save').onclick=async()=>{
+ const filename=name+'-small.jpg';
+ try{
+  if(dl)await dl.save({filename,data:out});
+  else{const a=document.createElement('a');a.href=URL.createObjectURL(out);a.download=filename;a.click()}
+ }catch(e){$('msg').textContent='The photo was not saved. Press Save photo to try again.'}
+};
+$('new').onclick=()=>{job++;clearTimeout(timer);$('work').hidden=true;$('start').hidden=false;$('msg').textContent=''};
+</script>
+<script>
+(()=>{const c=document.getElementById('bg'),x=c.getContext('2d'),S=16;
+const size=()=>{c.width=innerWidth;c.height=innerHeight};
+const f=(i,j,t)=>Math.sin(i*.011+t)+Math.sin(j*.014-t*.7)+Math.sin((i+j)*.006+t*.5)+Math.sin(Math.hypot(i-c.width*.7,j-c.height*.4)*.016-t);
+function draw(ms){const t=ms/1600;x.clearRect(0,0,c.width,c.height);
+ const css=getComputedStyle(document.documentElement);x.strokeStyle=css.getPropertyValue('--acc');x.globalAlpha=.4;
+ const nx=Math.ceil(c.width/S)+1,v=[];for(let j=0;j*S<c.height+S;j++){v[j]=[];for(let i=0;i<nx;i++)v[j][i]=f(i*S,j*S,t)}
+ for(let n=0,l=-3;l<=3;l+=.5,n++){x.lineWidth=n%4?1:2.5;x.beginPath();
+  for(let j=0;j<v.length-1;j++)for(let i=0;i<nx-1;i++){
+   const a=v[j][i],b=v[j][i+1],d=v[j+1][i+1],e=v[j+1][i],p=[],X=i*S,Y=j*S;
+   if(a>l!==b>l)p.push([X+S*(l-a)/(b-a),Y]);
+   if(b>l!==d>l)p.push([X+S,Y+S*(l-b)/(d-b)]);
+   if(e>l!==d>l)p.push([X+S*(l-e)/(d-e),Y+S]);
+   if(a>l!==e>l)p.push([X,Y+S*(l-a)/(e-a)]);
+   for(let k=0;k+1<p.length;k+=2){x.moveTo(...p[k]);x.lineTo(...p[k+1])}}
+  x.stroke()}}
+let last=0;function loop(ms){if(ms-last>50){last=ms;draw(ms)}requestAnimationFrame(loop)}
+size();addEventListener('resize',()=>{size();draw(last)});
+requestAnimationFrame(loop)})();
+</script>
+</body>
+</html>
